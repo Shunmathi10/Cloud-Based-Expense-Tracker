@@ -1,0 +1,330 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud-Based Expense Tracker</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #263238;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 11px;
+            margin: 8px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 15px;
+        }
+
+        button {
+            background: #1976d2;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #125ca1;
+        }
+
+        .total {
+            font-size: 24px;
+            font-weight: bold;
+            color: #1976d2;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #eaf1f8;
+        }
+
+        #msg {
+            font-size: 14px;
+            margin-top: 8px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 10px;
+            }
+
+            .card {
+                padding: 14px;
+                overflow-x: auto;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Cloud-Based Expense Tracker</h1>
+
+    <!-- Add Expense -->
+    <div class="card">
+        <h2>Add Expense</h2>
+
+        <form id="expenseForm">
+
+            <label for="amount">Amount (₹)</label>
+            <input
+                type="number"
+                id="amount"
+                min="0.01"
+                step="0.01"
+                placeholder="Enter amount"
+                required
+            >
+
+            <label for="category">Category</label>
+            <select id="category" required>
+                <option value="">Select Category</option>
+                <option value="Food">Food</option>
+                <option value="Travel">Travel</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Maintenance">Maintenance</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <label for="date">Date</label>
+            <input type="date" id="date" required>
+
+            <button type="submit">Add Expense</button>
+
+            <p id="msg" role="status"></p>
+
+        </form>
+    </div>
+
+    <!-- Expense Summary -->
+    <div class="card">
+        <h2>Expense Summary</h2>
+
+        <p>Total Spent:</p>
+        <p class="total" id="totalSpent">₹0.00</p>
+
+        <h3>Category-wise Expenses</h3>
+        <ul id="categoryTotals"></ul>
+    </div>
+
+    <!-- Expense History -->
+    <div class="card">
+        <h2>Expense History</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Amount</th>
+                    <th>Category</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+
+            <tbody id="expenseTable">
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+<script>
+    // Replace this with your own API Gateway base URL.
+    // Keep the placeholder if you no longer have access to AWS.
+    const BASE_URL = "YOUR_API_GATEWAY_BASE_URL";
+
+    const expenseForm = document.getElementById("expenseForm");
+    const amountInput = document.getElementById("amount");
+    const categoryInput = document.getElementById("category");
+    const dateInput = document.getElementById("date");
+    const message = document.getElementById("msg");
+
+    const totalSpent = document.getElementById("totalSpent");
+    const categoryTotals = document.getElementById("categoryTotals");
+    const expenseTable = document.getElementById("expenseTable");
+
+    let expenses = [];
+
+    // Add a new expense
+    expenseForm.addEventListener("submit", async function(event) {
+        event.preventDefault();
+
+        const amount = Number(amountInput.value);
+        const category = categoryInput.value;
+        const date = dateInput.value;
+
+        if (!Number.isFinite(amount) || amount <= 0 || !category || !date) {
+            message.textContent = "Please enter valid expense details.";
+            message.style.color = "red";
+            return;
+        }
+
+        if (BASE_URL === "YOUR_API_GATEWAY_BASE_URL") {
+            message.textContent = "Configure your API Gateway URL to add expenses.";
+            message.style.color = "red";
+            return;
+        }
+
+        const expense = {
+            amount: amount,
+            category: category,
+            date: date
+        };
+
+        try {
+            const response = await fetch(BASE_URL + "/addExpense", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(expense)
+            });
+
+            if (!response.ok) {
+                throw new Error("Failed to add expense.");
+            }
+
+            message.textContent = "Expense added successfully!";
+            message.style.color = "green";
+
+            expenseForm.reset();
+
+            await loadExpenses();
+
+        } catch (error) {
+            message.textContent = "Unable to add expense. Check your API connection.";
+            message.style.color = "red";
+            console.error(error);
+        }
+    });
+
+    // Get expenses from AWS Lambda and DynamoDB
+    async function loadExpenses() {
+
+        if (BASE_URL === "YOUR_API_GATEWAY_BASE_URL") {
+            renderExpenses([]);
+            return;
+        }
+
+        try {
+            const response = await fetch(BASE_URL + "/getExpenses");
+
+            if (!response.ok) {
+                throw new Error("Failed to fetch expenses.");
+            }
+
+            expenses = await response.json();
+
+            if (!Array.isArray(expenses)) {
+                throw new Error("Invalid expense data received.");
+            }
+
+            renderExpenses(expenses);
+
+        } catch (error) {
+            console.error(error);
+            message.textContent = "Unable to load expenses.";
+            message.style.color = "red";
+        }
+    }
+
+    // Display expenses and calculate totals
+    function renderExpenses(data) {
+
+        let total = 0;
+        const categoryData = {};
+
+        expenseTable.replaceChildren();
+        categoryTotals.replaceChildren();
+
+        data.forEach(function(expense) {
+
+            const amount = Number(expense.amount) || 0;
+            const category = String(expense.category || "Other");
+            const date = String(expense.date || "");
+
+            total += amount;
+
+            categoryData[category] =
+                (categoryData[category] || 0) + amount;
+
+            const row = document.createElement("tr");
+
+            const amountCell = document.createElement("td");
+            amountCell.textContent = "₹" + amount.toFixed(2);
+
+            const categoryCell = document.createElement("td");
+            categoryCell.textContent = category;
+
+            const dateCell = document.createElement("td");
+            dateCell.textContent = date;
+
+            row.appendChild(amountCell);
+            row.appendChild(categoryCell);
+            row.appendChild(dateCell);
+
+            expenseTable.appendChild(row);
+        });
+
+        totalSpent.textContent = "₹" + total.toFixed(2);
+
+        // Display category-wise totals
+        for (const category in categoryData) {
+
+            const item = document.createElement("li");
+
+            item.textContent =
+                category + ": ₹" + categoryData[category].toFixed(2);
+
+            categoryTotals.appendChild(item);
+        }
+    }
+
+    // Load expenses when the page opens
+    loadExpenses();
+
+</script>
+
+</body>
+</html>
